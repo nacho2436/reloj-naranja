@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.reloj-naranja"
+          path="/org/gnome/shell/extensions/reloj-naranja/">
+    <key name="anchor" type="i">
+      <default>1</default>
+      <summary>Posición en la pantalla (rejilla de 3x3, en orden de lectura)</summary>
+      <range min="0" max="8"/>
+    </key>
+    <key name="margin" type="i">
+      <default>40</default>
+      <summary>Separación respecto a los bordes, en píxeles</summary>
+      <range min="0" max="1000"/>
+    </key>
+    <key name="scale" type="i">
+      <default>60</default>
+      <summary>Tamaño, en porcentaje sobre el de referencia</summary>
+      <range min="25" max="200"/>
+    </key>
+    <key name="monitor" type="i">
+      <default>-1</default>
+      <summary>Pantalla donde se muestra: -1 para la principal</summary>
+      <range min="-1" max="15"/>
+    </key>
+    <key name="clock-format" type="s">
+      <default>'24h'</default>
+      <summary>Formato de hora</summary>
+      <choices>
+        <choice value='24h'/>
+        <choice value='12h'/>
+      </choices>
+    </key>
+    <key name="date-locale" type="s">
+      <default>'auto'</default>
+      <summary>Idioma de la fecha: auto, es o en</summary>
+      <choices>
+        <choice value='auto'/>
+        <choice value='es'/>
+        <choice value='en'/>
+      </choices>
+    </key>
+    <key name="show-date" type="b">
+      <default>true</default>
+      <summary>Mostrar la fecha debajo del reloj</summary>
+    </key>
+  </schema>
+</schemalist>

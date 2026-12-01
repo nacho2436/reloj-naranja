@@ -1,0 +1,8 @@
+{
+    "uuid": "reloj-naranja@jose",
+    "name": "Reloj Naranja",
+    "description": "Reloj de escritorio con las horas en gris claro y los minutos en naranja superpuestos, y la fecha debajo.",
+    "shell-version": ["50"],
+    "version": 1,
+    "settings-schema": "org.gnome.shell.extensions.reloj-naranja"
+}
