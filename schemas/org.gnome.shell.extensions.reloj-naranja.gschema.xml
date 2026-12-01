@@ -30,6 +30,10 @@
         <choice value='12h'/>
       </choices>
     </key>
+    <key name="font" type="s">
+      <default>'Lato Regular'</default>
+      <summary>Estilo de letra de los números: familia y estilo, sin tamaño</summary>
+    </key>
     <key name="date-locale" type="s">
       <default>'auto'</default>
       <summary>Idioma de la fecha: auto, es o en</summary>
