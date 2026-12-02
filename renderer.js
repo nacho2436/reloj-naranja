@@ -6,11 +6,11 @@ import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import PangoCairo from 'gi://PangoCairo';
 
-// Colores y proporciones medidos sobre la imagen de referencia (512x512).
-export const COLORS = {
-    hours: [0xcd / 255, 0xcd / 255, 0xcd / 255],
-    minutes: [0xcd / 255, 0x6b / 255, 0x06 / 255],
-    date: [1, 1, 1],
+// Colores por defecto medidos sobre la imagen de referencia (512x512).
+export const DEFAULT_COLORS = {
+    hours: '#cdcdcd',
+    minutes: '#cd6b06',
+    date: '#ffffff',
 };
 
 // Familia y estilo de los números (una descripción de fuente de Pango, sin tamaño).
@@ -128,13 +128,66 @@ export function clockBox(font, fontSize, clockFormat) {
     };
 }
 
+const clamp = value => Math.min(1, Math.max(0, value));
+
+// Convierte un color (#rgb, #rgba, #rrggbb, #rrggbbaa, rgb(...) o rgba(...))
+// en [r, g, b, a] con valores de 0 a 1. Si no se entiende, usa `fallback`.
+export function parseColor(text, fallback = DEFAULT_COLORS.date) {
+    const parsed = tryParseColor(text);
+    if (parsed)
+        return parsed;
+    return tryParseColor(fallback) ?? [1, 1, 1, 1];
+}
+
+function tryParseColor(text) {
+    if (typeof text !== 'string')
+        return null;
+
+    const trimmed = text.trim();
+    if (trimmed.startsWith('#')) {
+        const hex = trimmed.slice(1);
+        if (/^[0-9a-fA-F]{3,4}$/.test(hex)) {
+            const [r, g, b, a = 15] = [...hex].map(digit => parseInt(digit, 16));
+            return [r / 15, g / 15, b / 15, a / 15];
+        }
+        if (/^[0-9a-fA-F]{6}$/.test(hex) || /^[0-9a-fA-F]{8}$/.test(hex)) {
+            const [r, g, b, a = 255] = hex.match(/../g).map(pair => parseInt(pair, 16));
+            return [r / 255, g / 255, b / 255, a / 255];
+        }
+        return null;
+    }
+
+    const rgb = trimmed.match(/^rgba?\(\s*([^,]+),\s*([^,]+),\s*([^,)]+)(?:,\s*([^)]+))?\s*\)$/i);
+    if (!rgb)
+        return null;
+
+    const parseChannel = (token, max) => {
+        const value = token.trim();
+        if (value.endsWith('%')) {
+            const percent = Number(value.slice(0, -1));
+            return Number.isFinite(percent) ? clamp(percent / 100) : null;
+        }
+        const number = Number(value);
+        return Number.isFinite(number) ? clamp(number / max) : null;
+    };
+
+    const r = parseChannel(rgb[1], 255);
+    const g = parseChannel(rgb[2], 255);
+    const b = parseChannel(rgb[3], 255);
+    const a = rgb[4] === undefined ? 1 : parseChannel(rgb[4], 1);
+    if (r === null || g === null || b === null || a === null)
+        return null;
+
+    return [r, g, b, a];
+}
+
 // Dibuja una línea dejando el borde izquierdo de sus letras en `left`
 // y su línea base en `baseline`.
 // Se rellena el contorno de las letras en lugar de pintar el texto tal cual: así el
 // antialias es gris y no subpíxel, que dejaría bordes de colores sobre el papel tapiz.
 function paint(cr, layout, left, baseline, color) {
     const [ink] = layout.get_pixel_extents();
-    cr.setSourceRGB(...color);
+    cr.setSourceRGBA(color[0], color[1], color[2], color[3] ?? 1);
     cr.newPath();
     cr.moveTo(Math.round(left - ink.x), Math.round(baseline - ascentOf(layout)));
     cr.setAntialias(Cairo.Antialias.GRAY);
@@ -143,11 +196,17 @@ function paint(cr, layout, left, baseline, color) {
 }
 
 // Pinta el reloj ocupando toda la superficie de `cr`, transparente por fuera.
-export function drawClock(cr, width, height, fontSize, font, {hours, minutes, meridiem, date}) {
+export function drawClock(
+    cr, width, height, fontSize, font, {hours, minutes, meridiem, date}, colors = DEFAULT_COLORS
+) {
     cr.setOperator(Cairo.Operator.SOURCE);
     cr.setSourceRGBA(0, 0, 0, 0);
     cr.paint();
     cr.setOperator(Cairo.Operator.OVER);
+
+    const hoursColor = parseColor(colors?.hours, DEFAULT_COLORS.hours);
+    const minutesColor = parseColor(colors?.minutes, DEFAULT_COLORS.minutes);
+    const dateColor = parseColor(colors?.date, DEFAULT_COLORS.date);
 
     // Los textos pequeños (fecha y am/pm) usan la misma familia con grosor normal,
     // para que se lean bien aunque los números sean de trazo fino.
@@ -180,7 +239,7 @@ export function drawClock(cr, width, height, fontSize, font, {hours, minutes, me
     // Cada línea se centra por lo dibujado (no por su celda), como en la referencia.
     // El salto al cambiar de minuto es mínimo porque los dígitos son tabulares.
     const [hourInk] = hourLayout.get_pixel_extents();
-    paint(cr, hourLayout, (width - hourInk.width) / 2, top + hourBaseline, COLORS.hours);
+    paint(cr, hourLayout, (width - hourInk.width) / 2, top + hourBaseline, hoursColor);
 
     // En 12 h, el am/pm acompaña a los minutos como parte del mismo bloque.
     const [minuteInk] = minuteLayout.get_pixel_extents();
@@ -190,14 +249,14 @@ export function drawClock(cr, width, height, fontSize, font, {hours, minutes, me
     const gap = meridiemLayout ? digitHeight * MERIDIEM_GAP : 0;
     const blockWidth = minuteInk.width + gap + meridiemInk.width;
     const blockLeft = (width - blockWidth) / 2;
-    paint(cr, minuteLayout, blockLeft, top + minuteBaseline, COLORS.minutes);
+    paint(cr, minuteLayout, blockLeft, top + minuteBaseline, minutesColor);
 
     if (meridiemLayout)
-        paint(cr, meridiemLayout, blockLeft + minuteInk.width + gap, top + minuteBaseline, COLORS.minutes);
+        paint(cr, meridiemLayout, blockLeft + minuteInk.width + gap, top + minuteBaseline, minutesColor);
 
     if (dateLayout) {
         const [dateInk] = dateLayout.get_pixel_extents();
-        paint(cr, dateLayout, (width - dateInk.width) / 2, top + dateBaseline, COLORS.date);
+        paint(cr, dateLayout, (width - dateInk.width) / 2, top + dateBaseline, dateColor);
     }
 }
 

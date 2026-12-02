@@ -161,6 +161,14 @@ export default class RelojNaranja extends Extension {
         return this._settings.get_string('font') || DEFAULT_FONT;
     }
 
+    _colors() {
+        return {
+            hours: this._settings.get_string('hours-color'),
+            minutes: this._settings.get_string('minutes-color'),
+            date: this._settings.get_string('date-color'),
+        };
+    }
+
     // Un cambio de ajustes puede ser elegir una fuente recién instalada:
     // se comprueba la carpeta de fuentes antes de recolocar el reloj.
     _settingsChanged() {
@@ -270,7 +278,7 @@ export default class RelojNaranja extends Extension {
         const fontSize = BASE_FONT_SIZE * this._settings.get_int('scale') / 100;
         const cr = area.get_context();
         try {
-            drawClock(cr, width, height, fontSize, this._font(), this._now());
+            drawClock(cr, width, height, fontSize, this._font(), this._now(), this._colors());
         } finally {
             // El contexto solo es válido durante esta señal: hay que liberarlo aquí.
             cr.$dispose();

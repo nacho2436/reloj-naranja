@@ -1,4 +1,5 @@
 import Adw from 'gi://Adw';
+import Gdk from 'gi://Gdk';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
@@ -17,6 +18,7 @@ const ANCHOR_LABELS = [
 
 const BIND = Gio.SettingsBindFlags.DEFAULT;
 const FONT_SUFFIXES = ['ttf', 'otf', 'ttc', 'otc'];
+const COLOR_KEYS = ['hours-color', 'minutes-color', 'date-color'];
 
 // Desplegable para una clave numérica: el valor guardado es el índice de la opción.
 function combo(settings, key, title, labels) {
@@ -314,6 +316,86 @@ function monitorLabels() {
     return labels;
 }
 
+function parseRgba(text) {
+    const rgba = new Gdk.RGBA();
+    return rgba.parse(text) ? rgba : null;
+}
+
+// Formatea un Gdk.RGBA como #rrggbb (o #rrggbbaa si tiene transparencia).
+function rgbaToHex(rgba) {
+    const channel = value => Math.round(Math.min(1, Math.max(0, value)) * 255)
+        .toString(16).padStart(2, '0');
+    const rgb = `#${channel(rgba.red)}${channel(rgba.green)}${channel(rgba.blue)}`;
+    const alpha = Math.round(Math.min(1, Math.max(0, rgba.alpha)) * 255);
+    return alpha < 255 ? `${rgb}${alpha.toString(16).padStart(2, '0')}` : rgb;
+}
+
+function colorRow(settings, key, title, subtitle = null) {
+    const row = new Adw.ActionRow({title});
+    if (subtitle)
+        row.subtitle = subtitle;
+
+    const dialog = new Gtk.ColorDialog({
+        title: `Color: ${title.toLowerCase()}`,
+        with_alpha: true,
+    });
+    const button = new Gtk.ColorDialogButton({
+        dialog,
+        valign: Gtk.Align.CENTER,
+    });
+    row.add_suffix(button);
+    row.set_activatable_widget(button);
+
+    const show = () => {
+        const fallback = settings.get_default_value(key).unpack();
+        const rgba = parseRgba(settings.get_string(key)) ?? parseRgba(fallback);
+        if (rgba && (!button.rgba || !button.rgba.equal(rgba)))
+            button.rgba = rgba;
+    };
+    button.connect('notify::rgba', () => {
+        if (!button.rgba)
+            return;
+        const hex = rgbaToHex(button.rgba);
+        if (hex !== settings.get_string(key))
+            settings.set_string(key, hex);
+    });
+    settings.connect(`changed::${key}`, show);
+    show();
+
+    return row;
+}
+
+function colorsGroup(settings) {
+    const group = new Adw.PreferencesGroup({title: 'Colores'});
+    group.add(colorRow(settings, 'hours-color', 'Horas'));
+    group.add(colorRow(settings, 'minutes-color', 'Minutos', 'También del indicador am/pm'));
+    group.add(colorRow(settings, 'date-color', 'Fecha'));
+
+    const reset = new Gtk.Button({
+        label: 'Restablecer',
+        tooltip_text: 'Volver a los colores originales',
+        valign: Gtk.Align.CENTER,
+        css_classes: ['flat'],
+    });
+    const updateReset = () => {
+        reset.sensitive = COLOR_KEYS.some(key => {
+            const current = parseRgba(settings.get_string(key));
+            const fallback = parseRgba(settings.get_default_value(key).unpack());
+            return !current || !fallback || !current.equal(fallback);
+        });
+    };
+    reset.connect('clicked', () => {
+        for (const key of COLOR_KEYS)
+            settings.reset(key);
+    });
+    for (const key of COLOR_KEYS)
+        settings.connect(`changed::${key}`, updateReset);
+    updateReset();
+
+    group.set_header_suffix(reset);
+    return group;
+}
+
 export default class RelojNaranjaPrefs extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
@@ -327,6 +409,8 @@ export default class RelojNaranjaPrefs extends ExtensionPreferences {
         const {row: font, button: fontButton} = fontRow(settings, 'font');
         appearance.add(font);
         appearance.add(slider(settings, 'scale', 'Tamaño', 25, 200));
+
+        const colors = colorsGroup(settings);
 
         const clock = new Adw.PreferencesGroup({title: 'Hora y fecha'});
         clock.add(choice(settings, 'clock-format', 'Formato de hora',
@@ -343,6 +427,7 @@ export default class RelojNaranjaPrefs extends ExtensionPreferences {
         const page = new Adw.PreferencesPage();
         page.add(position);
         page.add(appearance);
+        page.add(colors);
         page.add(clock);
         page.add(fonts);
         window.add(page);
